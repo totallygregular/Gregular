@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {fields,F,start,get,values,valid,solve,change,encode,decode,conflicts} from '../docs/engine.mjs'
+import {fields,F,start,get,values,valid,solve,change,encode,decode,conflicts,linkCode,readLink} from '../docs/engine.mjs'
 let seed=20261227
 const rng=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
 function roll(s){
@@ -9,6 +9,7 @@ function roll(s){
  const out=r.state
  assert.ok(valid(out))
  assert.equal(encode(decode(encode(out))),encode(out))
+ assert.equal(encode(readLink(linkCode(out))),encode(out))
  if(out.mode!=='Corrupted')assert.deepEqual(conflicts(out),[])
  for(const {id} of fields){
    assert.equal(out[id].m,s[id].m)
@@ -28,6 +29,18 @@ test('All 22 fields are independent and start open on a blank build',()=>{
   one[f.id].m='lock'
   assert.deepEqual(values(roll(one)),values(one))
  }
+})
+test('Share links survive chat punctuation trimming and accept earlier full links',()=>{
+ const s=start(false)
+ assert.equal(linkCode(s),'1U')
+ assert.deepEqual(readLink('1U'),s)
+ s.mechanic={m:'roll',v:'Spirit stacking',ex:[]}
+ assert.equal(linkCode(s),'1U.....R0')
+ s.goal.ex=[F.goal.pool[0].n]
+ assert.deepEqual(readLink(linkCode(s)),s)
+ assert.deepEqual(readLink(encode(start())),start())
+ assert.equal(readLink('1X.bad'),null)
+ assert.equal(readLink('1U'+'.'.repeat(23)),null)
 })
 test('Every curated preference maps to a real catalogue option',()=>{
  for(const o of F.mechanic.pool)for(const [id,names] of Object.entries(o.pref))

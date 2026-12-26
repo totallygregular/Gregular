@@ -1,4 +1,4 @@
-import {groups,fields,F,values,get,start,conflicts,solve,change,encode,decode,display,modes,valid} from './engine.mjs'
+import {groups,fields,F,values,get,start,conflicts,solve,change,encode,decode,display,modes,valid,linkCode,readLink} from './engine.mjs'
 import {icon} from './icons.mjs'
 const $=sel=>document.querySelector(sel), $$=sel=>[...document.querySelectorAll(sel)]
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
@@ -7,7 +7,7 @@ const read=(key,def)=>{try{return JSON.parse(localStorage.getItem('greg.orb.'+ke
 let storageWarned=false
 function save(key,v){try{localStorage.setItem('greg.orb.'+key,JSON.stringify(v))}catch{if(!storageWarned){storageWarned=true;toast('Local storage unavailable. Copy a link to keep this build.')}}}
 const readList=k=>{const r=read(k,[]);return Array.isArray(r)?r.filter(c=>decode(c)).slice(0,40):[]}
-const hash=()=>location.hash.startsWith('#build=')?decode(location.hash.slice(7)):null
+const hash=()=>location.hash.startsWith('#build=')?readLink(location.hash.slice(7)):null
 const shared=hash()
 let state=shared||decode(read('last',''))||start(), recent=readList('recent'), saved=readList('saved')
 let view=shared?'result':'options',past=[],timer,activeGroup=new Set([0]),pickerId
@@ -126,7 +126,7 @@ async function copy(str,note){
  try{await navigator.clipboard.writeText(str);toast(note)}
  catch{show('Copy manually','<textarea id="manual" readonly rows="7">'+esc(str)+'</textarea>');$('#manual').select()}
 }
-const shareURL=()=>location.origin+location.pathname+'#build='+encode(state)
+const shareURL=()=>location.origin+location.pathname+'#build='+linkCode(state)
 function share(){
  show('Share build','<section class="pad"><h3>'+esc(nameFor(state))+'</h3><p>This link keeps the current results, locks, exclusions and roll mode. Friends can reroll their own copy.</p><input aria-label="Build link" id="link" value="'+esc(shareURL())+'" readonly><div class="inline">'+btn('link',icon('link')+'Copy link','solid')+btn('copy',icon('copy')+'Copy text','outline')+'</div></section>')
  $('#link').addEventListener('focus',e=>e.target.select())

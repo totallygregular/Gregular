@@ -81,6 +81,14 @@ export function decode(code){
  }
  return valid(s)&&encode(s)===code?s:null
 }
+// Omit trailing open fields in links so chat apps cannot strip significant dots.
+// Full-length v1 links and local history still use the same decoder.
+export const linkCode=s=>encode(s).replace(/\.+$/,'')
+export function readLink(code){
+ if(typeof code!=='string'||code.length>2500)return null
+ const missing=fields.length+1-code.split('.').length
+ return missing<0?null:decode(code+'.'.repeat(missing))
+}
 const owners=new Map(asc.map(a=>[a.n,a.parent]))
 const isShield=g=>g.w.includes('Targe')&&!g.w.includes('Dagger')
 function weaponMatch(w,g){
