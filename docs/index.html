@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en-NZ">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Orb of Indecision · PoE 2 build randomiser</title>
+<meta name="description" content="Roll a Path of Exile 2 challenge. Keep the parts you love, exclude unwanted choices and send the result to friends.">
+<meta name="theme-color" content="#0a1012">
+<link rel="icon" href="assets/sigil.svg">
+<link rel="preload" as="image" href="assets/orb.webp">
+<link rel="preload" as="font" type="font/ttf" href="assets/cinzel.ttf" crossorigin>
+<link rel="stylesheet" href="styles.css">
+<script type="module" src="app.mjs"></script>
+</head>
+<body>
+<header><nav>
+ <div class="brand"><img src="assets/sigil.svg" width="39" height="44" alt="">Gregular</div>
+ <div class="actions">
+  <button data-act="help" aria-label="How it works"><i data-i="help"></i><span>How it works</span></button>
+  <button data-act="history" aria-label="Roll history"><i data-i="history"></i><span>History</span></button>
+  <button class="outline" data-act="share" aria-label="Share build"><i data-i="share"></i><span>Share build</span></button>
+ </div>
+</nav></header>
+<main>
+ <section class="altar" aria-label="Randomiser">
+  <div class="title"><div class="eyebrow"><b></b>Path of Exile 2<b></b></div>
+   <h1>Orb of Indecision</h1>
+   <div class="subhead">Build randomiser</div>
+  </div>
+  <div class="art"><img src="assets/orb.webp" alt="" draggable="false"><div class="light"></div></div>
+  <div class="centralControls">
+   <button id="roll" data-act="roll"><i data-i="dices"></i>Roll build</button>
+   <div class="statline"><span id="stats"></span><button id="undo" data-act="undo"><i data-i="undo"></i>Undo</button></div>
+   <div class="ruler"><b></b><span>Roll mode</span><b></b></div>
+   <div class="modes" role="group" aria-label="Roll mode"></div>
+   <p id="modeInfo"></p>
+  </div>
+ </section>
+ <div class="mobileTabs"><button data-view="options">Build options</button><button data-view="result">Your build</button></div>
+ <section class="panel options" aria-label="Build options">
+  <div class="phead"><i data-i="sliders"></i><h2>Build options</h2><button data-act="bulk" class="little" aria-label="Change all slots">Edit all<i data-i="down"></i></button></div>
+  <div class="legend"><span><i data-i="dice"></i>Roll</span><span><i data-i="lock"></i>Lock</span><span><i data-i="any"></i>Any</span></div>
+  <div id="slots"></div>
+ </section>
+ <section class="panel result" aria-label="Your build">
+  <div class="phead"><i data-i="scroll"></i><h2>Your build</h2><button data-act="save" class="iconOnly" aria-label="Save build" title="Save build"><i data-i="bookmark"></i></button></div>
+  <div id="build"></div>
+  <div class="btnrow"><button data-act="copy" class="outline wide"><i data-i="copy"></i>Copy build</button></div>
+ </section>
+</main>
+<div class="quick" hidden><button data-act="roll"><i data-i="dices"></i>Roll build</button></div>
+<footer><span>Unofficial Path of Exile 2 fan tool</span><b>◆</b><button data-act="info">PoE 2 · 1.0 data &amp; credits</button></footer>
+<dialog aria-labelledby="dialogTitle"><div class="modalHead"><h2 id="dialogTitle"></h2><button class="iconOnly" aria-label="Close" data-act="close"><i data-i="close"></i></button></div><div id="dialogBody"></div></dialog>
+<div class="toast" role="status" aria-live="polite" hidden></div>
+<noscript>Enable JavaScript to roll a build in your browser.</noscript>
+</body>
+</html>
