@@ -110,3 +110,106 @@ test('Full and partial rolls, including filtered pools and random locks',()=>{
    }
  }
 })
+
+import {skillIds,sources,sourceOf,accepts,allowed,filterOf,setFilter,DAMAGE,ALL} from '../docs/engine.mjs'
+test('Skill slots honour every source combination, even on Corrupted rolls',()=>{
+ for(const id of skillIds)for(let mask=1;mask<=15;mask++){
+  if(!(mask&ALL))continue
+  const s=start(false)
+  s[id]=setFilter({...s[id],m:'roll'},mask)
+  const pool=allowed(id,s[id])
+  assert.ok(pool.length,id+' '+mask)
+  for(const g of pool){
+    assert(mask&sources[sourceOf(g)])
+    if(mask&DAMAGE)assert(g.damage)
+  }
+  for(const mode of ['Unbound','Guided','Corrupted']){
+    s.mode=mode
+    const a=roll(s)
+    assert.equal(filterOf(readLink(linkCode(a))[id]),mask)
+    assert(accepts(get(id,a[id].v),mask))
+    assert.equal(Object.keys(values(a)).length,1)
+  }
+ }
+})
+test('Damage tags catch damage over time, summons, traps and exclude enablers',()=>{
+ for(const n of ['Tornado','Contagion','Ice Nova','Profane Ritual','Skeletal Sniper','Summon Squire','Fire Trap','Elemental Storm','Icestorm','Tear Through Reality','Explosive Concoction','Radiance','Artillery Ballista','Liberator\'s Chariot']){
+   assert.equal(get('main',n).damage,true,n)
+ }
+ for(const n of ['Time Freeze','Time Snap','Demon Form','Skeletal Cleric','Spell Totem','Enfeeble','Archmage','Cast on Critical','Heart of Ice (The Whispering Ice)','Mana Tempest','Frostflame'])assert.equal(get('main',n).damage,false,n)
+ for(const id of skillIds){
+   assert.equal(F[id].pool.length,F[id].index.size)
+   for(const o of F[id].pool){
+     assert.equal(typeof o.damage,'boolean',o.n)
+     assert.ok(o.d,o.n)
+     if(o.asc)assert(get('asc',o.asc)&&o.via,o.n)
+     if(o.grant)assert(get('unique',o.grant),o.n)
+   }
+ }
+})
+test('Ascendancy and item skills respect enabled fields without filling Any',()=>{
+ const a=change(start(false),'main','lock','Elemental Storm').state
+ assert.deepEqual(values(roll(a)),{main:'Elemental Storm'})
+ assert(change(a,'base','lock','Witch').error)
+ assert(change(a,'asc','lock','Chronomancer').error)
+ assert(change(a,'second','lock',"Liberator's Chariot").error)
+ a.base.m=a.asc.m='roll'
+ assert.equal(roll(a).asc.v,'Stormweaver')
+ const u=change(start(false),'main','lock',"Candlemaker's Incinerate").state
+ assert(change(u,'restriction','lock','No uniques').error)
+ assert(change(u,'unique','lock','Idle Hands').error)
+ u.unique.m='roll';assert.equal(roll(u).unique.v,'Candlemaker')
+ assert(change(u,'second','lock','Frostflame').error)
+})
+test('Earlier links decode with unchanged indices',()=>{
+ const old=readLink('1G.L9.R8.L1.R4.R0')
+ assert.equal(old.base.v,'Witch');assert.equal(old.weapon.v,'Crossbow');assert.equal(old.main.v,'Artillery Ballista')
+ assert.equal(readLink('1U.L9.R3.L1.R31.Rg').main.v,'Permafrost Bolts')
+ assert.equal(linkCode(old),'1G.L9.R8.L1.R4.R0')
+})
+test('Locks survive narrower filters and exclusions, including on shared links',()=>{
+ const s=start(false)
+ s.main={m:'lock',v:'Arc',filter:12,ex:['Icestorm','Frostflame']}
+ s.second={m:'any',v:'',filter:2,ex:['Demon Form']}
+ const a=roll(s)
+ assert.deepEqual(readLink(linkCode(a)),a)
+ assert.equal(a.main.v,'Arc')
+ const b=change(a,'main','roll').state
+ assert.equal(b.main.filter,12)
+ assert(!b.main.ex.includes(b.main.v))
+ const g=get('main',b.main.v)
+ assert(g.grant&&g.damage)
+ assert.equal(change(b,'main','any').state.main.filter,12)
+ for(const bad of ['1U....R4-0','1U....R4-8','1U....R4-4','1U.-1','1U....R4-xyz'])assert.equal(readLink(bad),null)
+})
+test('Filtered roll pool reports an impossible result instead of relaxing a choice',()=>{
+ const s=start(false)
+ s.main={m:'roll',v:'',filter:4,ex:[]}
+ s.restriction={m:'lock',v:'No uniques',ex:[]}
+ assert(solve(s).error)
+ s.restriction={m:'any',v:'',ex:[]}
+ s.main.ex=allowed('main',s.main).map(g=>g.n)
+ assert(solve(s).error)
+})
+test('Every source-specific skill can be rolled alone and shared',()=>{
+ for(const {n,asc,grant} of F.main.pool){
+  const s=start(false)
+  s.main={m:'lock',v:n,ex:[],filter:asc?2:grant?4:1}
+  assert.deepEqual(values(readLink(linkCode(s))),{main:n})
+  assert.equal(solve(s).state.main.v,n)
+ }
+})
+test('Changing the source of a roll respects existing locks and optional fields',()=>{
+ const s=start()
+ s.base.m='lock';s.main.filter=10
+ const selected=change(s,'main','roll').state
+ assert.equal(selected.base.v,'Witch')
+ assert.equal(selected.main.filter,10)
+ const skill=get('main',selected.main.v)
+ assert(skill.damage&&skill.asc===selected.asc.v)
+ assert.equal(selected.unique.m,'any')
+ assert.equal(readLink(linkCode(selected)).main.v,selected.main.v)
+ const impossible=structuredClone(s)
+ impossible.main={m:'roll',v:'Artillery Ballista',filter:2,ex:F.main.pool.filter(x=>x.asc&&x.asc!=='Stormweaver').map(x=>x.n)}
+ assert.ok(change(impossible,'main','roll').error)
+})

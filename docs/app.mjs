@@ -1,4 +1,4 @@
-import {groups,fields,F,values,get,start,conflicts,solve,change,encode,decode,display,modes,valid,linkCode,readLink} from './engine.mjs'
+import {groups,fields,F,values,get,start,conflicts,solve,change,encode,decode,display,modes,valid,linkCode,readLink,skillIds,sources,sourceOf,ALL,DAMAGE,accepts,allowed,filterOf,setFilter} from './engine.mjs?v=2'
 import {icon} from './icons.mjs'
 const $=sel=>document.querySelector(sel), $$=sel=>[...document.querySelectorAll(sel)]
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
@@ -32,10 +32,10 @@ function paintSlots(old){
  const frag=groups.map((g,i)=>{
   const list=fields.filter(f=>f.group===i), count=list.filter(({id})=>state[id].m!=='any').length
   const rows=list.map(({id,label,icon:symbol,pool})=>{
-    const {m,v,ex}=state[id],highlight=old&&old[id].v!==v
+    const {m,v,ex,filter}=state[id],highlight=old&&old[id].v!==v
     const value=esc(display(v||'Anything'))
     return '<div class="slot '+m+(highlight?' changed':'')+'" data-field="'+id+'">'+
-      btn('pick',icon(symbol)+'<span><small>'+label+(ex.length?' · '+(pool.length-ex.length)+'/'+pool.length:'')+'</small><strong>'+value+'</strong></span>'+icon('down'),'pick','aria-label="Choose '+label+': '+value+'"')+
+      btn('pick',icon(symbol)+'<span><small>'+label+(ex.length||filter?' · '+allowed(id,state[id]).length+'/'+pool.length:'')+'</small><strong>'+value+'</strong></span>'+icon('down'),'pick','aria-label="Choose '+label+': '+value+'"')+
       '<div class="switch" aria-label="'+label+' mode" role="group">'+
       ['roll','lock','any'].map(op=>{
         const hint=op==='roll'?(m==='roll'?'Reroll ':'Roll ')+label:op==='lock'?(m==='lock'?'Unlock ':v?'Lock ':'Choose and lock ')+label:'Leave '+label+' open'
@@ -57,9 +57,11 @@ const nameFor=s=>{
  const adjective=titles[v.asc]||more[Object.values(v).join('').split('').reduce((a,c)=>a+c.charCodeAt(0),0)%more.length]
  return 'The '+adjective+' '+(nouns[v.weapon]||v.base||'Exile')
 }
+const skillSource=o=>o.asc?'Ascendancy · '+o.asc+' · '+o.via:o.grant?'Unique · '+o.grant:'Skill gem'
+const requirement=o=>o?.asc&&o?.via?o.asc+' ('+o.via+')':o?.grant
 const noteFor=(id,v)=>{
  const o=get(id,v)
- return [o?.grant?'Granted by '+o.grant+'.':'',o?.d].filter(Boolean).join(' ')
+ return [requirement(o)?'Granted by '+requirement(o)+'.':'',o?.d].filter(Boolean).join(' ')
 }
 function result(){
  const v=values(state), keys=Object.keys(v)
@@ -70,7 +72,7 @@ function result(){
  }).join('')
  const prompt=v.mechanic?get('mechanic',v.mechanic):null
  const issues=conflicts(state)
- const extras=['main','second'].filter(id=>get(id,v[id])?.grant).map(id=>esc(v[id])+' comes from '+esc(get(id,v[id]).grant)+'.')
+ const extras=skillIds.filter(id=>requirement(get(id,v[id]))).map(id=>esc(get(id,v[id]).skill||v[id])+' comes from '+esc(requirement(get(id,v[id])))+'.')
  if(v.weapon==='Unarmed'&&['main','second'].some(k=>get(k,v[k])?.w.includes('Quarterstaff')))extras.push('For unarmed quarterstaff skills, check Hollow Palm Technique.')
  const mismatch=prompt&&['weapon','asc','main'].some(key=>v[key]&&prompt.pref[key]&&![prompt.pref[key]].flat().includes(v[key]))
  const msg=issues.map(([a,b])=>esc(display(v[a]))+' conflicts with '+esc(display(v[b]))+'.').join(' ')
@@ -120,7 +122,7 @@ function apply(r,options){
 }
 function copyText(){
  const v=values(state),p=v.mechanic?get('mechanic',v.mechanic):null
- return [nameFor(state)+' · PoE 2',...fields.filter(f=>v[f.id]).map(f=>f.label+' — '+display(v[f.id])),...(p?['','Idea: '+p.d]:[]),'','All other choices are yours.'].join('\n')
+ return [nameFor(state)+' · PoE 2',...fields.filter(f=>v[f.id]).map(f=>{const o=get(f.id,v[f.id]);return f.label+' — '+display(o.skill||o.n)+(requirement(o)?' · '+requirement(o):'')}),...(p?['','Idea: '+p.d]:[]),'','All other choices are yours.'].join('\n')
 }
 async function copy(str,note){
  try{await navigator.clipboard.writeText(str);toast(note)}
@@ -128,7 +130,7 @@ async function copy(str,note){
 }
 const shareURL=()=>location.origin+location.pathname+'#build='+linkCode(state)
 function share(){
- show('Share build','<section class="pad"><h3>'+esc(nameFor(state))+'</h3><p>This link keeps the current results, locks, exclusions and roll mode. Friends can reroll their own copy.</p><input aria-label="Build link" id="link" value="'+esc(shareURL())+'" readonly><div class="inline">'+btn('link',icon('link')+'Copy link','solid')+btn('copy',icon('copy')+'Copy text','outline')+'</div></section>')
+ show('Share build','<section class="pad"><h3>'+esc(nameFor(state))+'</h3><p>This link keeps the current results, filters, locks, exclusions and roll mode. Friends can reroll their own copy.</p><input aria-label="Build link" id="link" value="'+esc(shareURL())+'" readonly><div class="inline">'+btn('link',icon('link')+'Copy link','solid')+btn('copy',icon('copy')+'Copy text','outline')+'</div></section>')
  $('#link').addEventListener('focus',e=>e.target.select())
 }
 function showList(type='recent'){
@@ -139,39 +141,74 @@ function showList(type='recent'){
    return btn('load','<span><strong>'+esc(nameFor(s))+'</strong><small>'+esc(Object.values(values(s)).map(display).join(' · ')||'All choices open')+'</small></span>','item','data-type="'+type+'" data-index="'+i+'"')
  }).join('')||'<p class="empty">'+(type==='recent'?'Your last 30 rolls will appear here.':'Use the bookmark on a build to keep it here.')+'</p>')+'</div><div class="modalFoot">Stored in this browser.</div>')
 }
-let excluded,editMode,filter
-const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[’']/g,'')
+let excluded,editMode,filter,skillMask
+const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[’']/g,"'")
+const isSkill=()=>skillIds.includes(pickerId)
+const draft=()=>setFilter({...state[pickerId],ex:[...excluded]},skillMask)
+const skillHeader=()=>'<section class="skillFilters" aria-label="Skill filters">'+
+ '<div class="sourceBar" role="group" aria-label="Skill source">'+
+ [[ALL,'All'],[sources.Gem,'Gems'],[sources.Ascendancy,'Ascendancy'],[sources.Unique,'Uniques']].map(([bits,label])=>btn('source',label,'','data-bits="'+bits+'"')).join('')+
+ '</div><div class="damageRow">'+btn('damageOnly','<span class="tick">'+icon('check')+'</span>Damaging skills only')+
+ '<span id="shown" aria-live="polite"></span></div></section>'
 function showPick(id){
- pickerId=id;excluded=new Set(state[id].ex);editMode=false;filter=''
- show(F[id].label,'<div class="inline tabs">'+btn('chooseTab',icon('lock')+'Pick & lock')+btn('excludeTab',icon('sliders')+'Roll pool')+'</div><div class="search">'+icon('search')+'<input type="search" placeholder="Search '+esc(F[id].label.toLowerCase())+'…" aria-label="Search options" id="find"></div><div id="poolTools"></div><div id="pool" class="list"></div><div class="modalFoot" id="poolBottom"></div>')
+ pickerId=id;excluded=new Set(state[id].ex);editMode=false;filter='';skillMask=filterOf(state[id])
+ show(F[id].label,'<div class="inline tabs">'+btn('chooseTab',icon('lock')+'Pick & lock')+btn('excludeTab',icon('sliders')+'Roll pool')+'</div>'+
+ (isSkill()?skillHeader():'')+'<div class="search">'+icon('search')+'<input type="search" placeholder="'+(isSkill()?'Search skills or sources…':'Search '+esc(F[id].label.toLowerCase())+'…')+'" aria-label="Search options" id="find"></div><div id="poolTools"></div><div id="pool" class="list"></div><div class="modalFoot" id="poolBottom"></div>')
  $('#find').oninput=e=>{filter=norm(e.target.value.trim());renderPool()}
  renderPool();if(matchMedia('(pointer:fine)').matches)$('#find').focus()
 }
-const poolMatches=()=>F[pickerId].pool.filter(o=>norm([o.n,display(o.n),o.tags,o.kind,o.asc,o.parent,o.w?.join(' '),o.d].join(' ')).includes(filter))
+const poolMatches=()=>F[pickerId].pool.filter(o=>(!isSkill()||accepts(o,skillMask))&&(!filter||norm([o.n,display(o.n),o.tags,o.kind,o.asc,o.via,o.grant,o.parent,o.w?.join(' '),o.d].join(' ')).includes(filter)))
 function poolCount(){
- const total=F[pickerId].pool.length
- $('#poolBottom').innerHTML=editMode?'<span>'+(total-excluded.size)+' of '+total+' included</span>'+btn('poolSave','Apply pool','solid'):'<span>Select a value to lock it.</span>'+btn('clearField',icon('any')+'Anything','outline')
+ const f=state[pickerId],total=F[pickerId].pool.length
+ const remaining=allowed(pickerId,draft()).length
+ const edited=skillMask!==filterOf(f)
+ const keep=f.m==='lock'&&(excluded.has(f.v)||(isSkill()&&!accepts(get(pickerId,f.v),skillMask)))
+ const msg=remaining+' of '+total+' in pool'+(keep?' · Lock kept':'')
+ $('#poolBottom').innerHTML=editMode?'<span>'+msg+'</span>'+btn('poolSave','Apply pool','solid'):
+   edited?btn('clearField','Anything','outline')+btn('poolSave','Apply filters','solid'):
+   '<span>'+(isSkill()?msg:'Select a value to lock it.')+'</span>'+btn('clearField',icon('any')+'Anything','outline')
 }
 function renderPool(){
  const id=pickerId,list=poolMatches(),root=$('#pool')
  $('[data-act=chooseTab]').setAttribute('aria-pressed',!editMode)
  $('[data-act=excludeTab]').setAttribute('aria-pressed',editMode)
- $('#poolTools').innerHTML=editMode?'<div class="inline filterButtons">'+btn('include','Include '+(filter?'matches':'all'))+btn('exclude','Exclude '+(filter?'matches':'all'))+'</div>':''
+ if(isSkill()){
+   list.sort((a,b)=>a.n.localeCompare(b.n,'en'))
+   const selected=skillMask&ALL
+   for(const b of $$('.sourceBar button')){
+     const bits=+b.dataset.bits
+     b.setAttribute('aria-pressed',selected===ALL?bits===ALL:!!(selected&bits)&&bits!==ALL)
+   }
+   $('[data-act=damageOnly]').setAttribute('aria-pressed',!!(skillMask&DAMAGE))
+   $('#shown').textContent=list.length+' '+(list.length===1?'skill':'skills')
+ }
+ const scope=filter||skillMask!==ALL?'matches':'all'
+ $('#poolTools').innerHTML=editMode?'<div class="inline filterButtons">'+btn('include','Include '+scope)+btn('exclude','Exclude '+scope)+'</div>':''
  root.innerHTML=list.map(o=>{
    const i=F[id].pool.indexOf(o),attributes=' data-index="'+i+'"'
-   const info=[o.grant?'Granted by '+o.grant:'',o.w?.length&&o.w.length<=3?o.w.map(display).join(' / '):'',o.d].filter(Boolean).join(' · ')
+   const info=[o.w?.length&&o.w.length<=3?o.w.map(x=>x==='None'?'Unarmed':display(x)).join(' / '):'',o.d].filter(Boolean).join(' · ')
    const checked=editMode?!excluded.has(o.n):state[id].v===o.n
-   return btn(editMode?'excludeItem':'choose','<span><strong>'+esc(display(o.n))+'</strong>'+(info?'<small>'+esc(info)+'</small>':'')+'</span>'+icon('check'),'item',attributes+' aria-pressed="'+checked+'"')
- }).join('')||'<p class="empty">No matching options.</p>'
+   const from=isSkill()?'<small class="sourceInfo">'+esc(skillSource(o))+(o.damage?' · Damage':'')+'</small>':''
+   return btn(editMode?'excludeItem':'choose','<span><strong>'+esc(display(o.skill||o.n))+'</strong>'+from+(info?'<small>'+esc(info)+'</small>':'')+'</span>'+icon('check'),'item',attributes+' aria-pressed="'+checked+'"')
+ }).join('')||'<p class="empty">No matches. Try a different search'+(isSkill()?' or widen the filters':'')+'.</p>'
  root.scrollTop=0;poolCount()
+}
+function savePool(){
+ const k=pickerId,f=draft()
+ if(!allowed(k,f).length)return toast('No skills or options left. Include a match or widen your filters.',true)
+ const next={...state,[k]:f}
+ if(f.m==='roll'&&(excluded.has(f.v)||(isSkill()&&!accepts(get(k,f.v),skillMask))))return apply(change(next,k,'roll'))
+ close();commit(next)
+ if(f.m==='any')toast('Pool saved. Tap the die when you want to roll this field.')
+ if(f.m==='lock'&&isSkill())toast('Lock kept. Your filters apply when you roll.')
 }
 function bulk(){
  show('Edit all choices','<div class="list">'+[
- ['open','Set all to Any','Clear the challenge and keep your exclusions.'],
+ ['open','Set all to Any','Clear the challenge and keep your filters and exclusions.'],
  ['all','Roll all unlocked','Enable every open choice and roll. Keep your locks.'],
  ['freeze','Lock the current build','Keep all rolled values and leave open slots alone.'],
  ['unlock','Unlock all','Keep current values until the next roll.'],
- ['example','Reset to example','Restore the starter roll and clear exclusions.']
+ ['example','Reset to example','Restore the starter roll and clear filters and exclusions.']
  ].map(([op,t,h])=>btn('set','<span><strong>'+t+'</strong><small>'+h+'</small></span>','item','data-op="'+op+'"')).join('')+'</div>')
 }
 function bulkChange(op){
@@ -182,8 +219,9 @@ function bulkChange(op){
   if(op==='open'){f.m='any';f.v=''}
   if(op==='all'&&f.m!=='lock')f.m='roll'
   if(op==='freeze'&&f.v)f.m='lock'
-  if(op==='unlock'&&f.m==='lock'){f.m='roll';f.ex=f.ex.filter(v=>v!==f.v)}
+  if(op==='unlock'&&f.m==='lock'){f.m='roll';if(!f.filter)f.ex=f.ex.filter(v=>v!==f.v)}
  }
+ if(op==='unlock'&&!valid(s))return apply(solve(s))
  if(op==='all')return apply(solve(s),{record:true,roll:true})
  close();commit(s)
 }
@@ -196,11 +234,13 @@ function help(){
  '<h3>'+icon('dice')+' Roll</h3><p>Tap a die to roll one field. Roll build changes all dice together. Related unlocked fields may adjust to keep the combination possible.</p>'+
  '<h3>'+icon('lock')+' Lock</h3><p>Tap a value to pick and lock it. Tap the lock to keep a rolled value. Tap again to unlock. Under Roll pool you can include or exclude individual options.</p>'+
  '<h3>'+icon('any')+' Any</h3><p>Skip this choice completely. The requirements of your other choices still apply.</p>'+
+ '<h3>Skill filters</h3><p>Tap a skill field and choose one or more sources. All restores every source. Damaging skills only includes hits, damage over time, damaging summons and built-in effects. Pure buffs and triggers that need another socketed skill are excluded.</p>'+
+ '<p>Pick a skill to lock it or apply filters for future rolls. Filters are separate for each field and keep existing locks. Search narrows the list on screen. Use Roll pool to exclude individual choices.</p>'+
  '<h3>Roll modes</h3>'+Object.entries(modes).map(([k,t])=>'<p><b>'+k+'</b> · '+t+'</p>').join('')+
  '<p>Mechanic notes are suggestions. Try Guided for connected ideas. Use the bookmark to save favourites or Share build to send a challenge.</p></section>')
 }
 function info(){
- show('About the data','<section class="pad"><h3>Path of Exile 2 · 1.0</h3><p>This fan tool generates challenges. The basic checks cover class, ascendancy, weapon families, selected equipment rules and main support tags. They assume one weapon set and standard equipment rules. Tree exceptions, skill availability, full synergies, prices and DPS are not simulated.</p><p>The catalogue includes '+F.main.pool.length+' main skill options, '+F.support.pool.length+' support options, '+F.unique.pool.length+' uniques and '+F.mechanic.pool.length+' hand-written mechanic ideas. This is a snapshot and may omit special grants or later changes.</p><p>Game data © Grinding Gear Games. Unofficial and unaffiliated. Data derived from <a href="https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/tree/faa9f4320f54276b69c5deafcae220f9be78c65c" target="_blank" rel="noopener">Path of Building Community</a> via Exile Architect. <a href="data-license.txt" target="_blank" rel="noopener">Data licence</a> · <a href="assets/Cinzel-OFL.txt" target="_blank" rel="noopener">Cinzel licence</a></p><p>Rolls and favourites stay in this browser. A shared link includes your selections and exclusions.</p></section>')
+ show('About the data','<section class="pad"><h3>Path of Exile 2 · 1.0</h3><p>This fan tool generates challenges. Damage tags include conditional effects and use the 1.0 data with hand-checked exceptions. The basic checks cover class, ascendancy, item grants, weapon families, selected equipment rules and main support tags. They assume one weapon set and standard equipment rules. Tree exceptions, skill availability, full synergies, prices and DPS are not simulated.</p><p>The catalogue includes '+F.main.pool.length+' main skill options, '+F.support.pool.length+' support options, '+F.unique.pool.length+' uniques and '+F.mechanic.pool.length+' hand-written mechanic ideas. This is a snapshot and may omit special grants or later changes.</p><p>Game data © Grinding Gear Games. Unofficial and unaffiliated. Data derived from <a href="https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/tree/faa9f4320f54276b69c5deafcae220f9be78c65c" target="_blank" rel="noopener">Path of Building Community</a> via Exile Architect. Supplementary skill details from <a href="https://poe2db.tw/us/" target="_blank" rel="noopener">PoE2DB</a>. <a href="data-license.txt" target="_blank" rel="noopener">Data licence</a> · <a href="assets/Cinzel-OFL.txt" target="_blank" rel="noopener">Cinzel licence</a></p><p>Rolls and favourites stay in this browser. A shared link includes your selections and exclusions.</p></section>')
 }
 const quick=$('.quick')
 if('IntersectionObserver' in window){
@@ -245,14 +285,27 @@ document.addEventListener('click',e=>{
  if(act==='pick'||(act==='lock'&&!state[id].v))return showPick(id)
  if(id&&Object.hasOwn(humans,act)){
    const f=state[id],focus='[data-field="'+id+'"] [data-act="'+act+'"]'
+   if(act==='lock'&&f.m==='lock'&&f.filter&&(f.ex.includes(f.v)||!accepts(get(id,f.v),f.filter)))return apply(change(state,id,'roll'),{focus})
    if(act==='lock'&&f.m==='lock')return commit({...state,[id]:{...f,m:'roll',ex:f.ex.filter(v=>v!==f.v)}},{focus})
    return apply(change(state,id,act),{focus})
  }
  if(act==='chooseTab'||act==='excludeTab'){editMode=act==='excludeTab';renderPool();return}
- if(act==='clearField')return apply(change(state,pickerId,'any'))
+ if(act==='source'){
+   const bits=+b.dataset.bits,current=skillMask&ALL
+   const selected=bits===ALL?ALL:current===ALL?bits:(current^bits)||ALL
+   skillMask=(skillMask&DAMAGE)|selected;renderPool();return
+ }
+ if(act==='damageOnly'){skillMask^=DAMAGE;renderPool();return}
+ if(act==='clearField'){
+   const slot=setFilter(state[pickerId],skillMask)
+   const keep=allowed(pickerId,slot).length?slot:state[pickerId]
+   return apply(change({...state,[pickerId]:keep},pickerId,'any'))
+ }
  if(act==='choose'){
    const name=F[pickerId].pool[index].n
-   return apply(change(state,pickerId,'lock',name))
+   const f=setFilter(state[pickerId],skillMask)
+   if(isSkill()&&!allowed(pickerId,f).length)return apply(change(state,pickerId,'lock',name))
+   return apply(change({...state,[pickerId]:f},pickerId,'lock',name))
  }
  if(act==='excludeItem'){
    const v=F[pickerId].pool[index].n
@@ -260,12 +313,7 @@ document.addEventListener('click',e=>{
    b.setAttribute('aria-pressed',!excluded.has(v));poolCount();return
  }
  if(act==='include'||act==='exclude'){for(const o of poolMatches())act==='include'?excluded.delete(o.n):excluded.add(o.n);renderPool();return}
- if(act==='poolSave'){
-   const k=pickerId,f=state[k],ex=[...excluded]
-   if(ex.length===F[k].pool.length)return toast('Include at least one result, or use Any to skip this field.',true)
-   if(f.m==='roll'&&excluded.has(f.v))return apply(change(state,k,'roll','',ex))
-   close();return commit({...state,[k]:{...f,ex}})
- }
+ if(act==='poolSave')return savePool()
 })
 window.addEventListener('hashchange',()=>{const s=hash();if(s){state=s;view='result';paint()}else if(location.hash)toast('This build link could not be read.',true)})
 paint()

@@ -199,3 +199,52 @@ body:has(dialog[open]){overflow:hidden}
  footer{padding-bottom:90px}
  .toast{bottom:86px}
 }
+/* Skill filters */
+.skillFilters{margin:0 18px 6px;flex:none}
+.sourceBar{display:flex;gap:5px}
+.sourceBar button{flex:1 1 auto;min-height:38px;font-size:.875rem;border:1px solid #ffffff24;border-radius:5px;color:#c9d4d3;padding:3px 6px;line-height:1.15}
+.sourceBar button[aria-pressed=true]{color:var(--jade);background:#16403b;border-color:#4d988d}
+.damageRow{display:flex;align-items:center;justify-content:space-between;gap:5px}
+.damageRow button{min-height:43px;font-size:.89rem;text-align:left}
+.damageRow .tick{display:inline-grid;place-items:center;border:1px solid #708082;flex:none;width:18px;height:18px;border-radius:4px}
+.tick svg{visibility:hidden;width:15px;height:15px}
+.damageRow [aria-pressed=true] .tick{color:#09211e;background:var(--jade);border-color:var(--jade)}
+.damageRow [aria-pressed=true] svg{visibility:visible}
+#shown{font-size:.8rem;color:var(--dim);white-space:nowrap}
+#pool .sourceInfo{font-size:.815rem;color:var(--gold)}
+#poolBottom button{flex-shrink:0}
+#pool .empty{padding:10px 18px}
+#pool{scrollbar-color:#355451 #0c1314;scrollbar-width:thin}
+#dialogBody:has(.skillFilters) .tabs{padding-block:10px}
+#dialogBody:has(.skillFilters) .tabs button{flex:1}
+#dialogBody:has(.skillFilters) .search{margin-bottom:9px}
+dialog:has(.skillFilters){height:min(89dvh,800px)}
+#dialogBody:has(.skillFilters),#dialogBody:has(.skillFilters) #pool{flex:1}
+@media(max-width:520px){
+ .skillFilters,.search{margin-inline:13px}
+ .sourceBar{gap:4px}
+ .sourceBar button{font-size:.82rem;min-height:40px;padding:3px 4px}
+ .damageRow button{font-size:.86rem}
+ #poolBottom{font-size:.84rem;gap:6px}
+ #poolBottom button{padding-inline:12px}
+ .filterButtons{gap:3px;padding:0 5px 6px}
+ .filterButtons button{padding-inline:8px;font-size:.82rem}
+ dialog:has(.skillFilters){max-height:95dvh;height:95dvh}
+ #dialogBody:has(.skillFilters) .tabs{gap:4px;padding:8px 10px}
+}
+@media(max-width:360px){
+ .sourceBar button{font-size:.76rem;padding-inline:2px}
+ .skillFilters,.search{margin-inline:10px}
+ #poolBottom button{font-size:.825rem;padding-inline:9px}
+ #dialogBody .tabs button{font-size:.825rem;gap:6px;padding-inline:6px}
+}
+@media(max-height:585px){
+ dialog[open]:has(.skillFilters){overflow-y:auto;max-height:98dvh}
+ dialog:has(.skillFilters) #dialogBody{flex:none;min-height:380px}
+ dialog:has(.skillFilters) .modalHead{padding-block:3px}
+ #dialogBody:has(.skillFilters) .tabs{padding-block:3px}
+ dialog:has(.skillFilters) .modalFoot{padding-block:6px}
+}
+#dialogBody:has(.skillFilters) #pool .item small:last-child{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+#dialogBody:has(.skillFilters) #pool .item{padding-block:12px}
+#dialogBody:has(.skillFilters) #pool .item:only-child small:last-child{display:block}
